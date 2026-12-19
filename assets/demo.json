@@ -1,0 +1,8 @@
+{
+  "labels": [
+    {"text": "Lecture room 1", "x": 158, "y": 101},
+    {"text": "Corridor", "x": 200, "y": 230},
+    {"text": "Lecture room 2", "x": 242, "y": 357},
+    {"text": "Entrance", "x": 66, "y": 458}
+  ]
+}
