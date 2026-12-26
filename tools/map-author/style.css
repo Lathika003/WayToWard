@@ -19,7 +19,7 @@ nav button { border-color:transparent; padding:7px 10px }
 [aria-pressed=true] { color:#00685e; background:#ddf5ed; border-color:#a8dbcf }
 output, #counts { margin-left:auto; color:#526b7a; font-size:12px; font-variant-numeric:tabular-nums }
 .stage { position:relative; background:radial-gradient(#d0dfe5 1px,transparent 1px) 0 0/18px 18px #f5f9fa; border-block:1px solid #e0e9ed }
-canvas { position:absolute; width:100%; height:100%; touch-action:none }
+#canvas { position:absolute; width:100%; height:100%; touch-action:none }
 #empty { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; text-align:center; padding:20px }
 h1 { font-size:22px; margin:14px 0 0; letter-spacing:-.6px }
 footer { gap:16px; font-size:12px }
@@ -41,3 +41,35 @@ input[type=checkbox] { margin:0; accent-color:#00685e }
 #status { padding:10px; background:#edf4f7; border-radius:6px; white-space:pre-line }
 #status.good { color:#00685e; background:#e1f6ef }
 #status.bad { color:#8c4809; background:#fff1d8 }
+#legend { display:flex; gap:16px }
+aside section:has(#graphPanel[hidden]):has(#error:empty) { display:none }
+#labelList { margin:12px 0 }
+#deleteLabel { color:#ab2921 }
+#choices { max-height:40vh; overflow:auto }
+#choices label { cursor:pointer; padding:8px; margin:0; border-bottom:1px solid #e0e9ed }
+#choices label:has(:checked) { background:#e1f6ef }
+#choices code { display:block; margin-left:23px; font-size:11px; font-weight:400 }
+#choices input { margin-right:9px }
+#cards { position:absolute; inset:0; overflow:auto; padding:16px; display:grid; gap:14px;
+  align-content:start; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)) }
+#cards:empty::before { content:"Select checkpoints to preview their cards."; text-align:center; padding:40px 0 }
+article { display:flex; flex-direction:column; align-items:center; background:white; border:1px dashed #84969e;
+  color:black; padding:16px; overflow-wrap:anywhere; text-align:center; break-inside:avoid }
+article > * { max-width:100% }
+article canvas { width:190px; height:auto; image-rendering:pixelated }
+article code { font-size:12px }
+@media screen and (max-width:980px) {
+  nav { gap:3px }
+  nav button { padding-inline:6px }
+  #coords { display:none }
+}
+@media print {
+  @page { margin:12mm }
+  header, nav, aside, footer, #canvas, #empty { display:none }
+  body:has(#print:disabled) #cards { display:none }
+  body, main, .workspace, .stage, #cards { display:block; height:auto; min-height:0; min-width:0;
+    overflow:visible; position:static; padding:0; border:0; background:white }
+  #cards { text-align:center }
+  article { display:inline-flex; width:46%; vertical-align:top; margin:1%; padding:5mm }
+  article canvas { width:45mm }
+}

@@ -4,11 +4,35 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Graph = require('./graph.js');
+const MapExports = require('./exports.js');
 const asset = name => fs.readFileSync(path.join(__dirname, '../../assets', name),'utf8');
 const source = asset('demo-large_graph.json');
 const box = asset('demo-large.svg').match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
 const plan = Graph.floor('demo-large',box);
 const graph = () => Graph.parse(source,plan);
+
+test('label files retain only Flutter fields and preserve viewBox coordinates', () => {
+  const data = JSON.parse(asset('demo-large.json'));
+  assert.deepEqual({labels:MapExports.labels(data,box)},data);
+  const label = {text:'Reception',x:-12.5,y:180};
+  assert.deepEqual(MapExports.labels({labels:[{...label,id:'ignored'}]},[-20,80,100,100]),[label]);
+  assert.throws(() => MapExports.labels({nodes:{}},box),/labels array/);
+  for (const bad of [null, {text:' ',x:0,y:0}, {text:'Room',x:10,y:801},
+    {text:'Room',x:'10',y:50}, {text:'Room',x:NaN,y:0}]) {
+    assert.throws(() => MapExports.labels({labels:[bad]},box));
+  }
+});
+
+test('checkpoint names never replace the stable map and node IDs in payloads', () => {
+  for (const mapId of ['demo','demo-large']) {
+    const data = JSON.parse(asset(mapId + '_graph.json'));
+    const original = structuredClone(data);
+    const points = MapExports.checkpoints(data);
+    assert.deepEqual(points.map(p => p.payload),Object.keys(data.nodes).map(id => 'waytoward:v1:'+mapId+':'+id));
+    assert.equal(points.find(p => p.id === 'entrance').name,'Entrance');
+    assert.deepEqual(data, original);
+  }
+});
 
 test('Large Demo keeps all five fields and every value on export', () => {
   assert.deepEqual(JSON.parse(Graph.serialize(graph())), JSON.parse(source));

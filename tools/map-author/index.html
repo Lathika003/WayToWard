@@ -7,6 +7,8 @@
   <title>WayToWard · Map author</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="graph.js"></script>
+  <script defer src="vendor/qrcode.js"></script>
+  <script defer src="exports.js"></script>
   <script defer src="editor.js"></script>
 </head>
 <body>
@@ -20,8 +22,8 @@
   <input id="svgFile" type="file" accept=".svg" hidden>
   <input id="jsonFile" type="file" accept=".json" hidden>
   <button id="open">Open SVG</button>
-  <button id="import" disabled>Import JSON</button>
-  <button id="export" class="primary" disabled>Export JSON ↓</button>
+  <button id="import" disabled>Import graph</button>
+  <button id="export" class="primary" disabled>Export graph ↓</button>
 </header>
 <main>
   <section class="workspace">
@@ -29,10 +31,13 @@
       <button data-mode="select" aria-pressed="true">Select &amp; move</button>
       <button data-mode="add">＋ Add node</button>
       <button data-mode="connect">Connect</button>
+      <button data-mode="labels">Labels</button>
+      <button data-mode="cards">QR cards</button>
       <output id="coords"></output>
     </nav>
     <div class="stage">
       <canvas id="canvas" aria-label="Floor plan and routing graph"></canvas>
+      <div id="cards" hidden></div>
       <div id="empty">
         <svg viewBox="0 0 180 120" width="180" aria-hidden="true">
           <path fill="#fff" stroke="#31526c" stroke-width="3" d="M20 10H160V107H20Z"/>
@@ -46,7 +51,7 @@
         <button id="choose" class="primary">Open SVG floor plan</button>
       </div>
     </div>
-    <footer><span class="dot start">Start</span><span class="dot">Node</span><span class="dot dest">Destination</span><span id="counts">0 nodes · 0 edges</span></footer>
+    <footer><span id="legend"><span class="dot start">Start</span> <span class="dot">Node</span> <span class="dot dest">Destination</span></span><span id="counts">0 nodes · 0 edges</span></footer>
   </section>
   <aside>
     <section>
@@ -55,7 +60,31 @@
       <div class="meta">ViewBox <code id="box">—</code></div>
       <select id="nodes" aria-label="Select node by ID" hidden></select>
     </section>
+    <section id="labelPanel" hidden>
+      <h2>Map labels</h2>
+      <input type="file" accept=".json" id="labelFile" hidden>
+      <button id="importLabels">Import labels</button>
+      <button id="exportLabels" class="primary">Export labels ↓</button>
+      <select id="labelList" aria-label="Select label"></select>
+      <p>Click an empty spot to add text. Drag a label to move its center.</p>
+      <form id="labelForm" hidden>
+        <label>Label text<input id="labelText" required autocomplete="off"></label>
+        <div class="pair">
+          <label>X<input id="labelX" type="number" step="any" required></label>
+          <label>Y<input id="labelY" type="number" step="any" required></label>
+        </div>
+        <button class="primary" id="saveLabel">Save label</button>
+        <button type="button" id="deleteLabel">Delete label</button>
+      </form>
+    </section>
+    <section id="cardPanel" hidden>
+      <h2>Checkpoints</h2>
+      <button id="print" class="primary" disabled>Print / Save PDF</button>
+      <p>Select nodes for the print sheet.</p>
+      <div id="choices"></div>
+    </section>
     <section>
+      <div id="graphPanel">
       <h2 id="heading">Selection</h2>
       <p id="help">Open an SVG to begin.</p>
       <form id="nodeForm" hidden>
@@ -75,6 +104,7 @@
         <button class="primary">Update edge</button>
       </form>
       <button id="remove" hidden>Delete</button>
+      </div>
       <p id="error" role="alert"></p>
     </section>
     <section>

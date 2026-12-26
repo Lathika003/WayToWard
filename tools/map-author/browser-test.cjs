@@ -11,7 +11,7 @@ if (!browser) throw Error('Pass the path to Chrome or Edge as the first argument
 const read = file => fs.readFileSync(path.join(__dirname,file),'utf8');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'waytoward-test-'));
 
-async function exercise(svg, json) {
+async function exercise(svg, json, labels) {
   const get = id => document.getElementById(id);
   function check(ok, message) { if (!ok) throw Error(message); }
   async function load(id, name, content) {
@@ -87,14 +87,79 @@ async function exercise(svg, json) {
   captured = null;
   get('export').click();
   check(await captured.text() === edited,'Re-export changed the graph');
+
+  get('nodes').value = 'west_upper';
+  get('nodes').dispatchEvent(new Event('change'));
+  get('id').value = 'different_id';
+  const originalConfirm = window.confirm;
+  let warning;
+  window.confirm = message => { warning = message; return false; };
+  get('save').click();
+  window.confirm = originalConfirm;
+  check(warning?.includes('printed QR codes'),'Missing QR rename warning');
+  get('export').click();
+  check(await captured.text() === edited,'Cancelled rename modified graph');
+
+  document.querySelector('[data-mode=labels]').click();
+  await load('labelFile','demo-large.json',labels);
+  get('exportLabels').click();
+  check(download.download === 'demo-large.json','Label filename');
+  check(JSON.stringify(JSON.parse(await captured.text())) === JSON.stringify(JSON.parse(labels)),'Label round trip');
+  click(300,400);
+  get('labelText').value = 'Test label';
+  get('saveLabel').click();
+  check(get('labelX').value === '300' && get('labelY').value === '400','Label placement');
+  click(300,400);
+  const [mx,my] = pixel(250,420);
+  for (const type of ['pointermove','pointerup']) {
+    c.dispatchEvent(new PointerEvent(type,{clientX:rect.left+mx,clientY:rect.top+my}));
+  }
+  get('labelText').value = 'Moved';
+  get('saveLabel').click();
+  get('exportLabels').click();
+  const moved = JSON.parse(await captured.text()).labels.at(-1);
+  check(moved.text === 'Moved' && moved.x === 250 && moved.y === 420,'Label drag or rename');
+  get('deleteLabel').click();
+  get('exportLabels').click();
+  check(JSON.stringify(JSON.parse(await captured.text())) === JSON.stringify(JSON.parse(labels)),'Label deletion');
+  get('export').click();
+  check(await captured.text() === edited,'Label edits affected the graph');
+
+  document.querySelector('[data-mode=cards]').click();
+  check(get('print').disabled,'No nodes selected');
+  const selected = ['entrance','ward_6_door','west_upper'];
+  for (const id of selected) get('choices').querySelector('input[value="'+id+'"]').click();
+  const cards = [...get('cards').querySelectorAll('article')];
+  check(cards.length === selected.length && !get('print').disabled,'Card count or print unavailable');
+  const rendered = cards.map(card => {
+    const canvas = card.querySelector('canvas');
+    const payload = card.querySelector('code').textContent;
+    const ctx = canvas.getContext('2d');
+    const pixels = ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    for (let y=0; y<canvas.height; y++) for (let x=0; x<canvas.width; x++) {
+      const i = 4*(y*canvas.width+x), v = pixels[i];
+      check((v === 0 || v === 255) && pixels[i+1] === v && pixels[i+2] === v && pixels[i+3] === 255,'Contrast');
+      if (x<50 || y<50 || x>=canvas.width-50 || y>=canvas.height-50) check(v===255,'Quiet zone');
+    }
+    return [payload,canvas.toDataURL().split(',')[1]];
+  });
+  const expectedCodes = selected.map(id => 'waytoward:v1:demo-large:'+id);
+  check(expectedCodes.every(code => rendered.some(([payload]) => payload === code)),'Wrong QR selection');
+  check(cards.some(card => card.querySelector('strong').textContent === 'Ward 6'),'Destination name');
+  const result = document.createElement('output');
+  result.hidden = true;
+  result.id = 'qr-results';
+  result.textContent = JSON.stringify(rendered);
+  document.body.append(result);
   return 'PASS '+innerWidth+'x'+innerHeight+' canvas '+rect.width+'x'+rect.height;
 }
 
 try {
-  for (const name of ['style.css','graph.js','editor.js']) fs.copyFileSync(path.join(__dirname,name),path.join(tmp,name));
+  fs.mkdirSync(path.join(tmp,'vendor'));
+  for (const name of ['style.css','graph.js','editor.js','exports.js','vendor/qrcode.js']) fs.copyFileSync(path.join(__dirname,name),path.join(tmp,name));
   const html = read('index.html').replace('</head>','<script defer src="exercise.js"></script></head>');
   fs.writeFileSync(path.join(tmp,'index.html'),html);
-  const fixtures = ['demo-large.svg','demo-large_graph.json'].map(name => read('../../assets/'+name));
+  const fixtures = ['demo-large.svg','demo-large_graph.json','demo-large.json'].map(name => read('../../assets/'+name));
   fs.writeFileSync(path.join(tmp,'exercise.js'),[
     'let captured; const originalURL = URL.createObjectURL;',
     'URL.createObjectURL = blob => { captured = blob; return originalURL.call(URL,blob); };',
@@ -110,6 +175,32 @@ try {
     const title = doc.match(/<title>(.*?)<\/title>/)?.[1];
     if (!title?.startsWith('PASS')) throw Error(title || 'No browser result');
     console.log(title);
+    if (process.argv.includes('--decode')) {
+      const images = doc.match(/<output [^>]*id="qr-results"[^>]*>(.*?)<\/output>/)[1];
+      const decoder = `
+import base64, cv2, json, numpy as np, sys
+for expected, png in json.load(sys.stdin):
+    image = cv2.imdecode(np.frombuffer(base64.b64decode(png), np.uint8), 0)
+    actual = cv2.QRCodeDetector().detectAndDecode(image)[0]
+    if actual != expected:
+        raise ValueError((expected, actual))
+    print("Decoded", actual)
+`;
+      console.log(execFileSync(process.platform === 'win32' ? 'py' : 'python3',
+        ['-c',decoder],{input:images,encoding:'utf8'}).trim());
+    }
+  }
+  if (process.argv.includes('--print')) {
+    const pdf = path.join(tmp,'cards.pdf');
+    execFileSync(browser,[
+      '--headless','--disable-background-networking','--no-first-run','--no-pdf-header-footer',
+      '--user-data-dir='+path.join(tmp,'profile'),'--window-size=1440,900',
+      '--virtual-time-budget=4000','--print-to-pdf='+pdf,pathToFileURL(path.join(tmp,'index.html')).href,
+    ],{windowsHide:true,timeout:30000,stdio:'pipe'});
+    const contents = fs.readFileSync(pdf,'latin1');
+    const images = contents.match(/\/Subtype\s*\/Image\b/g) || [];
+    if (images.length !== 3) throw Error('Expected 3 printed QR images, found '+images.length);
+    console.log('PASS print sheet with 3 QR images');
   }
 } finally {
   fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5});
