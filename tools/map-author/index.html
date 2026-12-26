@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>WayToWard · Map author</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="graph.js"></script>
+  <script defer src="editor.js"></script>
+</head>
+<body>
+<header>
+  <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+    <rect width="34" height="34" rx="10" fill="#00685e"/>
+    <path d="M9 24V14h16V9" stroke="white" stroke-width="2.5" fill="none"/>
+    <circle cx="9" cy="24" r="4" fill="#92f4cd"/><circle cx="25" cy="9" r="4" fill="white"/>
+  </svg>
+  <strong>WayToWard</strong><span class="title">Map author</span>
+  <input id="svgFile" type="file" accept=".svg" hidden>
+  <input id="jsonFile" type="file" accept=".json" hidden>
+  <button id="open">Open SVG</button>
+  <button id="import" disabled>Import JSON</button>
+  <button id="export" class="primary" disabled>Export JSON ↓</button>
+</header>
+<main>
+  <section class="workspace">
+    <nav aria-label="Editing mode">
+      <button data-mode="select" aria-pressed="true">Select &amp; move</button>
+      <button data-mode="add">＋ Add node</button>
+      <button data-mode="connect">Connect</button>
+      <output id="coords"></output>
+    </nav>
+    <div class="stage">
+      <canvas id="canvas" aria-label="Floor plan and routing graph"></canvas>
+      <div id="empty">
+        <svg viewBox="0 0 180 120" width="180" aria-hidden="true">
+          <path fill="#fff" stroke="#31526c" stroke-width="3" d="M20 10H160V107H20Z"/>
+          <path fill="#c7eee1" stroke="#31526c" stroke-width="3" d="M20 10H72V66H20Z M108 50H160V107H108Z"/>
+          <path d="M46 88H90V30H134" stroke="#165edb" stroke-width="4" fill="none" stroke-linejoin="round"/>
+          <g fill="white" stroke="#165edb" stroke-width="3"><circle cx="90" cy="88" r="5"/><circle cx="90" cy="30" r="5"/></g>
+          <circle cx="46" cy="88" r="7" fill="#00786c"/><circle cx="134" cy="30" r="7" fill="#d34538"/>
+        </svg>
+        <h1>Start with a floor plan</h1>
+        <p>Open a local SVG, then add nodes or import a graph.</p>
+        <button id="choose" class="primary">Open SVG floor plan</button>
+      </div>
+    </div>
+    <footer><span class="dot start">Start</span><span class="dot">Node</span><span class="dot dest">Destination</span><span id="counts">0 nodes · 0 edges</span></footer>
+  </section>
+  <aside>
+    <section>
+      <h2>Floor plan</h2>
+      <div class="meta">Map ID <b id="mapId">—</b></div>
+      <div class="meta">ViewBox <code id="box">—</code></div>
+      <select id="nodes" aria-label="Select node by ID" hidden></select>
+    </section>
+    <section>
+      <h2 id="heading">Selection</h2>
+      <p id="help">Open an SVG to begin.</p>
+      <form id="nodeForm" hidden>
+        <label>Node ID<input id="id" required pattern="[a-zA-Z0-9_\-]+" autocomplete="off"></label>
+        <div class="pair">
+          <label>X<input id="x" type="number" step="any" required></label>
+          <label>Y<input id="y" type="number" step="any" required></label>
+        </div>
+        <label class="check"><input id="dest" type="checkbox">Destination</label>
+        <label id="destField" hidden>Display name<input id="name"></label>
+        <button class="primary" id="save">Save node</button>
+        <button id="start" type="button">Set as start</button>
+      </form>
+      <form id="edgeForm" hidden>
+        <label>First node<select id="a"></select></label>
+        <label>Second node<select id="b"></select></label>
+        <button class="primary">Update edge</button>
+      </form>
+      <button id="remove" hidden>Delete</button>
+      <p id="error" role="alert"></p>
+    </section>
+    <section>
+      <h2>Validation</h2>
+      <div id="status" role="status">No graph loaded</div>
+      <p>Check every edge visually. Validation cannot detect walls or blocked passages.</p>
+    </section>
+  </aside>
+</main>
+</body>
+</html>
