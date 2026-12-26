@@ -42,10 +42,14 @@ Future<void> selectRoom(WidgetTester tester, int room) async {
 }
 
 // Sample SVG coordinates using the transformed map bounds.
-Future<void> checkPixels(WidgetTester tester, Map<Offset, int> expected) async {
+Future<void> checkPixels(
+  WidgetTester tester,
+  Map<Offset, int> expected, {
+  Size size = const Size(400, 480),
+}) async {
   final viewer = find.byType(InteractiveViewer);
   final map = find.descendant(of: viewer, matching: find.byType(CustomPaint));
-  expect(tester.getSize(map), const Size(400, 480));
+  expect(tester.getSize(map), size);
   final rect = tester.getRect(map);
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.ancestor(of: viewer, matching: find.byType(RepaintBoundary)).first,
@@ -55,8 +59,8 @@ Future<void> checkPixels(WidgetTester tester, Map<Offset, int> expected) async {
     final image = await boundary.toImage();
     final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
     int pixel(double x, double y) {
-      final dx = (origin.dx + x * rect.width / 400).round();
-      final dy = (origin.dy + y * rect.height / 480).round();
+      final dx = (origin.dx + x * rect.width / size.width).round();
+      final dy = (origin.dy + y * rect.height / size.height).round();
       return bytes.getUint32(4 * (dy * image.width + dx));
     }
 
@@ -76,6 +80,87 @@ void main() {
     // Avoid reusing asset futures from a previous widget test's fake clock.
     rootBundle.evict('assets/demo.json');
     rootBundle.evict('assets/demo_graph.json');
+    rootBundle.evict('assets/demo-large.json');
+    rootBundle.evict('assets/demo-large_graph.json');
+  });
+
+  testWidgets('switching floors resets selection, QR start and view', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 920);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    late ValueChanged<BarcodeCapture> detect;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DemoMapScreen(
+          cameraBuilder: (callback) {
+            detect = callback;
+            return const SizedBox.expand();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
+
+    void scan(String payload) => detect(
+      BarcodeCapture(
+        barcodes: [Barcode(format: BarcodeFormat.qrCode, rawValue: payload)],
+      ),
+    );
+    final viewer = find.byType(InteractiveViewer);
+    final menu = find.byType(DropdownButtonFormField<String>);
+    await selectRoom(tester, 1);
+    await tap('Large Demo');
+    expect(tester.state<FormFieldState<String>>(menu).value, isNull);
+    for (final label in [
+      'Reception',
+      'Central corridor',
+      for (var i = 1; i <= 6; i++) 'Ward $i',
+    ]) {
+      expect(
+        find.descendant(of: viewer, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    await tap('Scan QR');
+    scan('waytoward:v1:demo:entrance');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Invalid checkpoint'), findsOneWidget);
+    scan('waytoward:v1:demo-large:ward_1_door');
+    await tester.pumpAndSettle();
+    expect(find.text('Ward 1 door'), findsOneWidget);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tap('Ward 6');
+    await checkPixels(tester, {
+      Offset(160, 156): blue,
+      Offset(200, 280): blue,
+      Offset(300, 360): blue,
+      Offset(400, 490): blue,
+      Offset(440, 543): 0xffffffff,
+      Offset(449, 543): red,
+    }, size: const Size(600, 800));
+    await tester.drag(viewer, const Offset(35, 25));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<InteractiveViewer>(viewer).transformationController!.value,
+      isNot(Matrix4.identity()),
+    );
+    await tap('Small Demo');
+    expect(
+      tester.widget<InteractiveViewer>(viewer).transformationController!.value,
+      Matrix4.identity(),
+    );
+    expect(tester.state<FormFieldState<String>>(menu).value, isNull);
+    expect(find.text('Last scanned location'), findsNothing);
+    await checkPixels(tester, {Offset(66, 426): blue, Offset(66, 300): hall});
+    await selectRoom(tester, 2);
   });
 
   testWidgets(

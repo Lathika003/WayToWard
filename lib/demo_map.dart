@@ -8,10 +8,7 @@ import 'checkpoint_scanner.dart';
 import 'routing.dart';
 
 const _ink = Color(0xff123451);
-const _rooms = {
-  'room_1_door': 'Lecture Room 1',
-  'room_2_door': 'Lecture Room 2',
-};
+const _maps = {'demo': 'Small Demo', 'demo-large': 'Large Demo'};
 
 typedef _MapLabel = ({String text, double x, double y});
 
@@ -26,6 +23,40 @@ class DemoMapScreen extends StatefulWidget {
 }
 
 class _DemoMapScreenState extends State<DemoMapScreen> {
+  String _mapId = 'demo';
+
+  @override
+  Widget build(BuildContext context) {
+    // Each floor owns its viewer, selection, checkpoint and asset lifecycle.
+    return _FloorScreen(
+      key: ValueKey(_mapId),
+      mapId: _mapId,
+      onMapChanged: (id) => setState(() => _mapId = id),
+      bundle: widget.bundle,
+      cameraBuilder: widget.cameraBuilder,
+    );
+  }
+}
+
+class _FloorScreen extends StatefulWidget {
+  const _FloorScreen({
+    super.key,
+    required this.mapId,
+    required this.onMapChanged,
+    this.bundle,
+    this.cameraBuilder,
+  });
+
+  final String mapId;
+  final ValueChanged<String> onMapChanged;
+  final AssetBundle? bundle;
+  final CameraBuilder? cameraBuilder;
+
+  @override
+  State<_FloorScreen> createState() => _FloorScreenState();
+}
+
+class _FloorScreenState extends State<_FloorScreen> {
   final _view = TransformationController();
   Key _viewerKey = UniqueKey();
 
@@ -53,8 +84,9 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
 
   Future<void> _load() async {
     final bundle = widget.bundle ?? rootBundle;
+    final asset = 'assets/${widget.mapId}';
     try {
-      final data = jsonDecode(await bundle.loadString('assets/demo.json'));
+      final data = jsonDecode(await bundle.loadString('$asset.json'));
       final labels = [
         for (final label in data['labels'] as List)
           (
@@ -64,7 +96,7 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
           ),
       ];
       final floor = await vg.loadPicture(
-        SvgAssetLoader('assets/demo.svg', assetBundle: widget.bundle),
+        SvgAssetLoader('$asset.svg', assetBundle: widget.bundle),
         null,
       );
       if (!mounted) {
@@ -81,8 +113,11 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
     }
     try {
       final graph = RoutingGraph.fromJson(
-        await bundle.loadString('assets/demo_graph.json'),
+        await bundle.loadString('${asset}_graph.json'),
       );
+      if (graph.mapId != widget.mapId) {
+        throw const FormatException('Graph does not match the selected floor');
+      }
       if (mounted) setState(() => _graph = graph);
     } catch (_) {
       // Keep the floor usable even if the graph is unavailable.
@@ -161,8 +196,9 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
   @override
   Widget build(BuildContext context) {
     final floor = _floor;
-    final location = _rooms[_start] != null
-        ? '${_rooms[_start]} door'
+    final rooms = _graph?.destinations ?? const <String, String>{};
+    final location = rooms[_start] != null
+        ? '${rooms[_start]} door'
         : _start[0].toUpperCase() + _start.substring(1).replaceAll('_', ' ');
     return Scaffold(
       body: SafeArea(
@@ -178,8 +214,18 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
               ),
             ),
             const Text(
-              'Demo — not a real building',
+              'Fictional demo floor plans',
               style: TextStyle(color: _ink, fontSize: 16),
+            ),
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: [
+                for (final map in _maps.entries)
+                  ButtonSegment(value: map.key, label: Text(map.value)),
+              ],
+              selected: {widget.mapId},
+              onSelectionChanged: (selection) =>
+                  widget.onMapChanged(selection.single),
             ),
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
@@ -226,7 +272,7 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
                     : null,
               ),
               items: [
-                for (final room in _rooms.entries)
+                for (final room in rooms.entries)
                   DropdownMenuItem(value: room.key, child: Text(room.value)),
               ],
               onChanged: _graph == null ? null : _selectRoom,

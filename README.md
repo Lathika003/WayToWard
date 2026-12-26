@@ -1,11 +1,16 @@
 # WayToWard
 An offline-first indoor navigation app in development with Flutter, designed to guide hospital visitors from the entrance to the right ward
 
-## Milestone 1
+## Offline demo maps
 
-The app opens a fictional floor plan. Drag to pan, pinch to zoom, and tap **Reset view** to restore the centered floor.
+Both floor plans are fictional. Choose a map and a destination to draw a route from the entrance. Drag to pan, pinch to zoom, and tap **Reset view** to recenter. Switching maps resets the start to the entrance, clears the destination and restores the default view.
 
-The floor geometry lives in `assets/demo.svg`. The Flutter text labels in `assets/demo.json` use center points in the SVG viewBox coordinate system. Those coordinates have no physical units.
+| Map | Map ID | Destinations | Routing graph |
+| --- | --- | --- | --- |
+| Small Demo | `demo` | Lecture Rooms 1 and 2 | `assets/demo_graph.json` |
+| Large Demo | `demo-large` | Wards 1–6 and Reception | `assets/demo-large_graph.json` |
+
+Each map uses a local SVG floor plan and a JSON label file named after its map ID. Labels and graph nodes use SVG viewBox coordinates with no physical units.
 
 ### Android
 
@@ -27,14 +32,20 @@ flutter test
 
 ## Offline QR checkpoints
 
-Encode each payload as plain text in a separate QR code. Use the exact case and omit spaces and line breaks.
+Encode `waytoward:v1:<map_id>:<node_id>` as plain text in a QR code. Use the exact case and omit spaces and line breaks. The scanner accepts only nodes in the active map's graph, even when both maps share a node ID such as `entrance`.
 
-| Checkpoint | Payload |
-| --- | --- |
-| Entrance | `waytoward:v1:demo:entrance` |
-| West turn | `waytoward:v1:demo:west_turn` |
-| East turn | `waytoward:v1:demo:east_turn` |
+| Map | Checkpoint | Payload |
+| --- | --- | --- |
+| Small Demo | Entrance | `waytoward:v1:demo:entrance` |
+| Small Demo | West turn | `waytoward:v1:demo:west_turn` |
+| Small Demo | East turn | `waytoward:v1:demo:east_turn` |
+| Large Demo | Entrance | `waytoward:v1:demo-large:entrance` |
+| Large Demo | Reception | `waytoward:v1:demo-large:reception` |
+| Large Demo | Ward 1 door | `waytoward:v1:demo-large:ward_1_door` |
+| Large Demo | Ward 6 door | `waytoward:v1:demo-large:ward_6_door` |
 
 The Android build bundles the ML Kit scanner. To check first use offline, install the app, enable airplane mode with Wi-Fi off, and select Lecture Room 1. Tap **Scan QR**, allow camera access and scan the east turn code from another screen or printout. **Last scanned location** should show **East turn** and the route should start on the right side of the corridor.
 
 Scan the west turn code to check that the route changes. Try a URL or an unknown node and tap **Cancel** to verify the previous start is preserved. **Reset view** only recenters the map. **Reset to Entrance** restores the default starting point and keeps the destination.
+
+Switch to **Large Demo**, select **Ward 6**, then scan the Ward 1 door code. The route should cross the central corridor. Scanning the Small Demo entrance code should leave the start at Ward 1.

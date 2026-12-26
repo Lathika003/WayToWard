@@ -4,7 +4,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'routing.dart';
 
 String? checkpointNode(String? raw, RoutingGraph graph) {
-  const prefix = 'waytoward:v1:demo:';
+  if (graph.mapId == null) return null;
+  final prefix = 'waytoward:v1:${graph.mapId}:';
   if (raw == null || !raw.startsWith(prefix)) return null;
   final id = raw.substring(prefix.length);
   return graph.containsNode(id) ? id : null;

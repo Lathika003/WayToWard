@@ -1,0 +1,13 @@
+{
+  "labels": [
+    {"text":"Ward 1","x":90,"y":148},
+    {"text":"Ward 2","x":510,"y":148},
+    {"text":"Ward 3","x":90,"y":352},
+    {"text":"Ward 4","x":510,"y":352},
+    {"text":"Ward 5","x":90,"y":556},
+    {"text":"Ward 6","x":510,"y":556},
+    {"text":"Central corridor","x":300,"y":338},
+    {"text":"Reception","x":490,"y":716},
+    {"text":"Entrance","x":300,"y":778}
+  ]
+}

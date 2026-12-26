@@ -3,10 +3,12 @@ import 'dart:math';
 
 /// Undirected walkable segments in SVG coordinates.
 class RoutingGraph {
+  final String? mapId;
+  final Map<String, String> destinations;
   final Map<String, Point<double>> _points;
   final Map<String, Set<String>> _neighbors;
 
-  RoutingGraph._(this._points, this._neighbors);
+  RoutingGraph._(this._points, this._neighbors, this.mapId, this.destinations);
 
   Point<double> pointFor(String nodeId) => _points[nodeId]!;
 
@@ -33,7 +35,16 @@ class RoutingGraph {
       neighbors[a]!.add(b);
       neighbors[b]!.add(a);
     }
-    return RoutingGraph._(points, neighbors);
+    final destinations = Map<String, String>.from(data['destinations'] ?? {});
+    if (!destinations.keys.every(points.containsKey)) {
+      throw const FormatException('Unknown destination node');
+    }
+    return RoutingGraph._(
+      points,
+      neighbors,
+      data['mapId'] as String?,
+      Map.unmodifiable(destinations),
+    );
   }
 
   double _distance(String a, String b) => _points[a]!.distanceTo(_points[b]!);

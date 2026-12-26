@@ -24,4 +24,7 @@ flutter:
     - assets/demo.svg
     - assets/demo.json
     - assets/demo_graph.json
+    - assets/demo-large.svg
+    - assets/demo-large.json
+    - assets/demo-large_graph.json
 
