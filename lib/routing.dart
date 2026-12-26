@@ -10,6 +10,8 @@ class RoutingGraph {
 
   Point<double> pointFor(String nodeId) => _points[nodeId]!;
 
+  bool containsNode(String nodeId) => _points.containsKey(nodeId);
+
   factory RoutingGraph.fromJson(String source) {
     final data = jsonDecode(source) as Map<String, dynamic>;
     final nodes = data['nodes'] as Map<String, dynamic>;

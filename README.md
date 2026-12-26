@@ -24,3 +24,17 @@ If Flutter prompts for a device, select the Android target. For the workspace-lo
 flutter analyze
 flutter test
 ```
+
+## Offline QR checkpoints
+
+Encode each payload as plain text in a separate QR code. Use the exact case and omit spaces and line breaks.
+
+| Checkpoint | Payload |
+| --- | --- |
+| Entrance | `waytoward:v1:demo:entrance` |
+| West turn | `waytoward:v1:demo:west_turn` |
+| East turn | `waytoward:v1:demo:east_turn` |
+
+The Android build bundles the ML Kit scanner. To check first use offline, install the app, enable airplane mode with Wi-Fi off, and select Lecture Room 1. Tap **Scan QR**, allow camera access and scan the east turn code from another screen or printout. **Last scanned location** should show **East turn** and the route should start on the right side of the corridor.
+
+Scan the west turn code to check that the route changes. Try a URL or an unknown node and tap **Cancel** to verify the previous start is preserved. **Reset view** only recenters the map. **Reset to Entrance** restores the default starting point and keeps the destination.

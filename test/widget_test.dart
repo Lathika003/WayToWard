@@ -1,9 +1,10 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:way_to_ward/demo_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:way_to_ward/main.dart';
@@ -17,6 +18,7 @@ class _MissingSvg extends CachingAssetBundle {
 }
 
 const blue = 0x0057d9ff;
+const red = 0xcf142bff;
 const hall = 0xffdf92ff;
 
 class _DisconnectedGraph extends CachingAssetBundle {
@@ -76,6 +78,90 @@ void main() {
     rootBundle.evict('assets/demo_graph.json');
   });
 
+  testWidgets(
+    'checkpoint reroutes once, preserves view and resets independently',
+    (tester) async {
+      late ValueChanged<BarcodeCapture> detect;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DemoMapScreen(
+            cameraBuilder: (callback) {
+              detect = callback;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> openScanner() async {
+        await tester.tap(find.text('Scan QR'));
+        await tester.pumpAndSettle();
+      }
+
+      void scan(String value, [BarcodeFormat format = BarcodeFormat.qrCode]) {
+        detect(
+          BarcodeCapture(
+            barcodes: [Barcode(format: format, rawValue: value)],
+          ),
+        );
+      }
+
+      await openScanner();
+      scan('waytoward:v1:demo:west_turn');
+      scan('waytoward:v1:demo:east_turn');
+      await tester.pumpAndSettle();
+      expect(find.text('Last scanned location'), findsOneWidget);
+      expect(find.text('West turn'), findsOneWidget);
+      await checkPixels(tester, {Offset(66, 230): blue, Offset(66, 300): hall});
+      await selectRoom(tester, 1);
+      final viewer = find.byType(InteractiveViewer);
+      await tester.drag(viewer, const Offset(30, 20));
+      await tester.pumpAndSettle();
+      final view = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      final panned = view.value.clone();
+      await openScanner();
+      scan('waytoward:v1:demo:east_turn');
+      await tester.pumpAndSettle();
+      expect(find.text('East turn'), findsOneWidget);
+      expect(view.value, panned);
+      await tester.tap(find.text('Reset view'));
+      await tester.pumpAndSettle();
+      await checkPixels(tester, {
+        Offset(334, 230): blue,
+        Offset(200, 230): blue,
+        Offset(84.5, 208): blue,
+        Offset(66, 300): hall,
+      });
+
+      await openScanner();
+      scan('https://example.org');
+      scan('waytoward:v1:demo:entrance', BarcodeFormat.code128);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Invalid checkpoint'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      scan('waytoward:v1:demo:entrance');
+      await tester.pumpAndSettle();
+      expect(find.text('East turn'), findsOneWidget);
+      await openScanner();
+      scan('waytoward:v1:demo:room_1_door');
+      await tester.pumpAndSettle();
+      await checkPixels(tester, {
+        Offset(84.5, 193): blue,
+        Offset(84.5, 181): red,
+        Offset(84.5, 167): 0xffffffff,
+      });
+      await tester.tap(find.text('Reset to Entrance'));
+      await tester.pumpAndSettle();
+      expect(find.text('Last scanned location'), findsNothing);
+      await checkPixels(tester, {
+        Offset(66, 300): blue,
+        Offset(200, 230): hall,
+      });
+    },
+  );
+
   testWidgets('changing rooms replaces the route at the SVG door openings', (
     tester,
   ) async {
@@ -90,8 +176,9 @@ void main() {
       Offset(66, 426): blue,
       Offset(66, 300): blue,
       Offset(84.5, 208): blue,
-      Offset(84.5, 188): 0xffffffff,
-      Offset(93, 188): blue,
+      Offset(84.5, 167): 0xffffffff,
+      Offset(93, 167): red,
+      Offset(84.5, 181): red,
       Offset(200, 230): hall,
     });
     await selectRoom(tester, 2);
@@ -99,9 +186,9 @@ void main() {
       Offset(66, 426): blue,
       Offset(84.5, 188): hall,
       Offset(200, 230): blue,
-      Offset(279.5, 250): blue,
-      Offset(279.5, 272): 0xffffffff,
-      Offset(288, 272): blue,
+      Offset(279.5, 251): 0xffffffff,
+      Offset(288, 251): red,
+      Offset(279.5, 265): red,
     });
   });
 
@@ -150,7 +237,7 @@ void main() {
 
     final map = find.descendant(of: viewer, matching: find.byType(CustomPaint));
     final rect = tester.getRect(map);
-    expect(rect.center, tester.getCenter(viewer));
+    expect((rect.center - tester.getCenter(viewer)).distance, lessThan(0.001));
     expect(rect.width / rect.height, closeTo(400 / 480, 0.001));
     await checkPixels(tester, {
       Offset(50, 60): 0xd4e7ffff,
@@ -178,13 +265,18 @@ void main() {
     await right.up();
     await tester.pumpAndSettle();
     expect(controller.value.getMaxScaleOnAxis(), greaterThan(1));
-    await checkPixels(tester, {Offset(200, 230): blue});
+    await checkPixels(tester, {
+      Offset(200, 230): blue,
+      Offset(279.5, 251): 0xffffffff,
+      Offset(288, 251): red,
+    });
     await tester.tap(find.text('Reset view'));
     await tester.pumpAndSettle();
     expect(controller.value, start);
     await checkPixels(tester, {
       Offset(66, 426): blue,
-      Offset(279.5, 272): 0xffffffff,
+      Offset(279.5, 251): 0xffffffff,
+      Offset(288, 251): red,
     });
     expect(tester.takeException(), isNull);
   });

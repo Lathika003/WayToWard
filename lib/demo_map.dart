@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'checkpoint_scanner.dart';
 import 'routing.dart';
 
 const _ink = Color(0xff123451);
@@ -15,9 +16,10 @@ const _rooms = {
 typedef _MapLabel = ({String text, double x, double y});
 
 class DemoMapScreen extends StatefulWidget {
-  const DemoMapScreen({super.key, this.bundle});
+  const DemoMapScreen({super.key, this.bundle, this.cameraBuilder});
 
   final AssetBundle? bundle;
+  final CameraBuilder? cameraBuilder;
 
   @override
   State<DemoMapScreen> createState() => _DemoMapScreenState();
@@ -36,6 +38,8 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
   PictureInfo? _floor;
   List<_MapLabel> _labels = [];
   RoutingGraph? _graph;
+  String? _checkpoint;
+  String get _start => _checkpoint ?? 'entrance';
   String? _destination;
   List<Offset>? _route;
   bool _failed = false;
@@ -86,17 +90,44 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
     }
   }
 
+  Future<void> _scan() async {
+    final id = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CheckpointScanner(
+          graph: _graph!,
+          cameraBuilder: widget.cameraBuilder,
+        ),
+      ),
+    );
+    if (mounted && id != null) _setStart(id);
+  }
+
+  void _setStart(String? id) {
+    setState(() {
+      _checkpoint = id;
+      _updateRoute();
+    });
+  }
+
   void _selectRoom(String? id) {
-    if (id == null) return;
-    final graph = _graph!;
-    final path = aStar(graph, 'entrance', id);
     setState(() {
       _destination = id;
-      _route = path?.map((node) {
-        final point = graph.pointFor(node);
-        return Offset(point.x, point.y);
-      }).toList();
+      _updateRoute();
     });
+  }
+
+  Offset _position(String id) {
+    final point = _graph!.pointFor(id);
+    return Offset(point.x, point.y);
+  }
+
+  void _updateRoute() {
+    final graph = _graph!;
+    final destination = _destination;
+    _route = destination == null
+        ? null
+        : aStar(graph, _start, destination)?.map(_position).toList();
   }
 
   Widget _label(_MapLabel label) {
@@ -130,6 +161,9 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
   @override
   Widget build(BuildContext context) {
     final floor = _floor;
+    final location = _rooms[_start] != null
+        ? '${_rooms[_start]} door'
+        : _start[0].toUpperCase() + _start.substring(1).replaceAll('_', ' ');
     return Scaffold(
       body: SafeArea(
         minimum: const EdgeInsets.all(16),
@@ -147,11 +181,42 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
               'Demo — not a real building',
               style: TextStyle(color: _ink, fontSize: 16),
             ),
-            const SizedBox(height: 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _checkpoint == null
+                              ? 'Start'
+                              : 'Last scanned location',
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                        Text(
+                          location,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_checkpoint != null)
+                    TextButton(
+                      onPressed: () => _setStart(null),
+                      child: const Text('Reset to Entrance'),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
             DropdownButtonFormField<String>(
               isExpanded: true,
               decoration: InputDecoration(
-                labelText: 'Destination from Entrance',
+                labelText: 'Destination',
                 border: const OutlineInputBorder(),
                 filled: true,
                 fillColor: Colors.white,
@@ -187,7 +252,13 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
                               child: SizedBox.fromSize(
                                 size: floor.size,
                                 child: CustomPaint(
-                                  painter: _FloorPainter(floor, _route),
+                                  painter: _FloorPainter(
+                                    floor,
+                                    _route,
+                                    _graph?.containsNode(_start) == true
+                                        ? _position(_start)
+                                        : null,
+                                  ),
                                   child: Stack(
                                     clipBehavior: Clip.none,
                                     children: [
@@ -204,11 +275,20 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: floor == null ? null : _reset,
-              icon: const Icon(Icons.center_focus_strong),
-              label: const Text('Reset view'),
-              style: FilledButton.styleFrom(minimumSize: const Size(180, 48)),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: _graph == null ? null : _scan,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Scan QR'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: floor == null ? null : _reset,
+                  icon: const Icon(Icons.center_focus_strong),
+                  label: const Text('Reset view'),
+                ),
+              ],
             ),
           ],
         ),
@@ -218,7 +298,8 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
 }
 
 class _FloorPainter extends CustomPainter {
-  const _FloorPainter(this.floor, this.route);
+  const _FloorPainter(this.floor, this.route, this.start);
+  final Offset? start;
   final PictureInfo floor;
   final List<Offset>? route;
 
@@ -226,7 +307,8 @@ class _FloorPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawPicture(floor.picture);
     final points = route;
-    if (points == null) return;
+    final origin = start;
+    if (origin == null) return;
 
     const blue = Color(0xff0057d9);
     final line = Paint()
@@ -235,18 +317,41 @@ class _FloorPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round
       ..strokeWidth = 8
       ..color = blue;
-    canvas.drawPath(Path()..addPolygon(points, false), line);
+    if (points != null && points.length > 1) {
+      canvas.drawPath(Path()..addPolygon(points, false), line);
+    }
 
     final white = Paint()..color = Colors.white;
     final marker = Paint()..color = blue;
-    canvas.drawCircle(points.first, 11, white);
-    canvas.drawCircle(points.first, 8, marker);
-    canvas.drawCircle(points.last, 15, white);
-    canvas.drawCircle(points.last, 12, marker);
-    canvas.drawCircle(points.last, 5, white);
+    canvas.drawCircle(origin, 11, white);
+    canvas.drawCircle(origin, 8, marker);
+    if (points == null) return;
+
+    // Anchor the tip at the door. The body sits above a coincident start dot.
+    canvas.save();
+    canvas.translate(points.last.dx, points.last.dy);
+    final pin = Path()
+      ..moveTo(0, 0)
+      ..cubicTo(-4, -5, -13, -13, -13, -21)
+      ..arcToPoint(const Offset(13, -21), radius: const Radius.circular(13))
+      ..cubicTo(13, -13, 4, -5, 0, 0)
+      ..close();
+    canvas.drawPath(
+      pin,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 3,
+    );
+    canvas.drawPath(pin, Paint()..color = const Color(0xffcf142b));
+    canvas.drawCircle(const Offset(0, -21), 5, white);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_FloorPainter oldDelegate) =>
-      oldDelegate.floor != floor || oldDelegate.route != route;
+      oldDelegate.floor != floor ||
+      oldDelegate.route != route ||
+      oldDelegate.start != start;
 }
