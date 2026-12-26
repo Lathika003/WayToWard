@@ -1,0 +1,23 @@
+{
+  "units": "demo",
+  "viewBox": [0, 0, 400, 480],
+  "nodes": {
+    "entrance": [66, 426],
+    "west_turn": [66, 230],
+    "room_1_junction": [84.5, 230],
+    "room_1_door": [84.5, 188],
+    "room_2_junction": [279.5, 230],
+    "room_2_door": [279.5, 272],
+    "east_turn": [334, 230],
+    "corridor_end": [334, 74]
+  },
+  "edges": [
+    ["entrance", "west_turn"],
+    ["west_turn", "room_1_junction"],
+    ["room_1_junction", "room_1_door"],
+    ["room_1_junction", "room_2_junction"],
+    ["room_2_junction", "room_2_door"],
+    ["room_2_junction", "east_turn"],
+    ["east_turn", "corridor_end"]
+  ]
+}

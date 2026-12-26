@@ -22,4 +22,5 @@ flutter:
   assets:
     - assets/demo.svg
     - assets/demo.json
+    - assets/demo_graph.json
 
