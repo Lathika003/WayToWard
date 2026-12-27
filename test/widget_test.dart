@@ -17,6 +17,18 @@ class _MissingSvg extends CachingAssetBundle {
   }
 }
 
+class _BadAsset extends CachingAssetBundle {
+  _BadAsset(this.path);
+  final String path;
+  @override
+  Future<ByteData> load(String key) => rootBundle.load(key);
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    if (key == path) return '{}';
+    return rootBundle.loadString(key, cache: false);
+  }
+}
+
 const blue = 0x0057d9ff;
 const red = 0xcf142bff;
 const hall = 0xffdf92ff;
@@ -82,6 +94,71 @@ void main() {
     rootBundle.evict('assets/demo_graph.json');
     rootBundle.evict('assets/demo-large.json');
     rootBundle.evict('assets/demo-large_graph.json');
+  });
+
+  testWidgets(
+    'bad registry or floor data is contained and valid maps still work',
+    (tester) async {
+      for (final path in [
+        'assets/maps.json',
+        'assets/demo.json',
+        'assets/demo_graph.json',
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DemoMapScreen(key: ValueKey(path), bundle: _BadAsset(path)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (path == 'assets/maps.json') {
+          expect(find.text('Could not load the map list.'), findsOneWidget);
+        } else {
+          expect(
+            find.text(
+              path == 'assets/demo.json'
+                  ? 'Could not load the demo map.'
+                  : 'No route available.',
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('Large Demo'));
+          await tester.pumpAndSettle();
+          expect(find.byType(InteractiveViewer), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets('Clinic Demo renders both routes from the manifest', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const WayToWard());
+    await tester.pumpAndSettle();
+    final clinic = find.text('Clinic Demo');
+    await tester.ensureVisible(clinic);
+    await tester.tap(clinic);
+    await tester.pumpAndSettle();
+    expect(clinic.hitTestable(), findsOneWidget);
+    for (final room in ['Lab', 'Pharmacy']) {
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(room).last);
+      await tester.pumpAndSettle();
+      final x = room == 'Lab' ? 110.0 : 370.0;
+      await checkPixels(tester, {
+        Offset(240, 424): blue,
+        Offset(240, 315): blue,
+        Offset((x + 240) / 2, 234): blue,
+        Offset(x, 210): blue,
+        Offset(x, 171): 0xffffffff,
+        Offset(x + 9, 171): red,
+      }, size: const Size(480, 480));
+    }
   });
 
   testWidgets('switching floors resets selection, QR start and view', (

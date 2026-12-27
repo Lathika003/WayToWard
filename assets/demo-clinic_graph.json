@@ -1,0 +1,23 @@
+{
+  "mapId": "demo-clinic",
+  "viewBox": [0, 0, 480, 480],
+  "destinations": {
+    "lab_door": "Lab",
+    "pharmacy_door": "Pharmacy"
+  },
+  "nodes": {
+    "entrance": [240, 424],
+    "junction": [240, 234],
+    "lab_turn": [110, 234],
+    "lab_door": [110, 192],
+    "pharmacy_turn": [370, 234],
+    "pharmacy_door": [370, 192]
+  },
+  "edges": [
+    ["entrance", "junction"],
+    ["junction", "lab_turn"],
+    ["lab_turn", "lab_door"],
+    ["junction", "pharmacy_turn"],
+    ["pharmacy_turn", "pharmacy_door"]
+  ]
+}

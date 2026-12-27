@@ -1,16 +1,12 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'checkpoint_scanner.dart';
+import 'map_registry.dart';
 import 'routing.dart';
 
 const _ink = Color(0xff123451);
-const _maps = {'demo': 'Small Demo', 'demo-large': 'Large Demo'};
-
-typedef _MapLabel = ({String text, double x, double y});
 
 class DemoMapScreen extends StatefulWidget {
   const DemoMapScreen({super.key, this.bundle, this.cameraBuilder});
@@ -23,17 +19,42 @@ class DemoMapScreen extends StatefulWidget {
 }
 
 class _DemoMapScreenState extends State<DemoMapScreen> {
-  String _mapId = 'demo';
+  late final _registry = _loadRegistry();
+  BundledMap? _selected;
+
+  Future<List<BundledMap>> _loadRegistry() async {
+    final bundle = widget.bundle ?? rootBundle;
+    return BundledMap.parseRegistry(
+      await bundle.loadString('assets/maps.json', cache: false),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Each floor owns its viewer, selection, checkpoint and asset lifecycle.
-    return _FloorScreen(
-      key: ValueKey(_mapId),
-      mapId: _mapId,
-      onMapChanged: (id) => setState(() => _mapId = id),
-      bundle: widget.bundle,
-      cameraBuilder: widget.cameraBuilder,
+    return FutureBuilder(
+      future: _registry,
+      builder: (context, snapshot) {
+        final maps = snapshot.data;
+        if (maps == null) {
+          return Scaffold(
+            body: Center(
+              child: snapshot.hasError
+                  ? const Text('Could not load the map list.')
+                  : const CircularProgressIndicator(),
+            ),
+          );
+        }
+        final current = _selected ?? maps.first;
+        // A new floor owns its viewer, selection, checkpoint and assets.
+        return _FloorScreen(
+          key: ValueKey(current.id),
+          current: current,
+          maps: maps,
+          onMapChanged: (map) => setState(() => _selected = map),
+          bundle: widget.bundle,
+          cameraBuilder: widget.cameraBuilder,
+        );
+      },
     );
   }
 }
@@ -41,14 +62,16 @@ class _DemoMapScreenState extends State<DemoMapScreen> {
 class _FloorScreen extends StatefulWidget {
   const _FloorScreen({
     super.key,
-    required this.mapId,
+    required this.current,
+    required this.maps,
     required this.onMapChanged,
     this.bundle,
     this.cameraBuilder,
   });
 
-  final String mapId;
-  final ValueChanged<String> onMapChanged;
+  final BundledMap current;
+  final List<BundledMap> maps;
+  final ValueChanged<BundledMap> onMapChanged;
   final AssetBundle? bundle;
   final CameraBuilder? cameraBuilder;
 
@@ -67,7 +90,8 @@ class _FloorScreenState extends State<_FloorScreen> {
   }
 
   PictureInfo? _floor;
-  List<_MapLabel> _labels = [];
+  List<MapLabel> _labels = [];
+  late final Rect _bounds;
   RoutingGraph? _graph;
   String? _checkpoint;
   String get _start => _checkpoint ?? 'entrance';
@@ -84,23 +108,18 @@ class _FloorScreenState extends State<_FloorScreen> {
 
   Future<void> _load() async {
     final bundle = widget.bundle ?? rootBundle;
-    final asset = 'assets/${widget.mapId}';
+    final map = widget.current;
     try {
-      final data = jsonDecode(await bundle.loadString('$asset.json'));
-      final labels = [
-        for (final label in data['labels'] as List)
-          (
-            text: label['text'] as String,
-            x: (label['x'] as num).toDouble(),
-            y: (label['y'] as num).toDouble(),
-          ),
-      ];
-      final floor = await vg.loadPicture(
-        SvgAssetLoader('$asset.svg', assetBundle: widget.bundle),
-        null,
+      final svg = await bundle.loadString(map.svg, cache: false);
+      _bounds = svgBounds(svg);
+      final labels = parseLabels(
+        await bundle.loadString(map.labels, cache: false),
+        _bounds,
       );
-      if (!mounted) {
+      final floor = await vg.loadPicture(SvgStringLoader(svg), null);
+      if (!mounted || floor.size != _bounds.size) {
         floor.picture.dispose();
+        if (mounted) setState(() => _failed = true);
         return;
       }
       setState(() {
@@ -112,12 +131,10 @@ class _FloorScreenState extends State<_FloorScreen> {
       return;
     }
     try {
-      final graph = RoutingGraph.fromJson(
-        await bundle.loadString('${asset}_graph.json'),
+      final graph = map.parseGraph(
+        await bundle.loadString(map.graph, cache: false),
+        _bounds,
       );
-      if (graph.mapId != widget.mapId) {
-        throw const FormatException('Graph does not match the selected floor');
-      }
       if (mounted) setState(() => _graph = graph);
     } catch (_) {
       // Keep the floor usable even if the graph is unavailable.
@@ -154,7 +171,7 @@ class _FloorScreenState extends State<_FloorScreen> {
 
   Offset _position(String id) {
     final point = _graph!.pointFor(id);
-    return Offset(point.x, point.y);
+    return Offset(point.x, point.y) - _bounds.topLeft;
   }
 
   void _updateRoute() {
@@ -165,7 +182,7 @@ class _FloorScreenState extends State<_FloorScreen> {
         : aStar(graph, _start, destination)?.map(_position).toList();
   }
 
-  Widget _label(_MapLabel label) {
+  Widget _label(MapLabel label) {
     // Leave room for the route along the corridor centerline.
     final lift = _route != null && label.text == 'Corridor' ? 20.0 : 0.0;
     return Positioned(
@@ -217,15 +234,22 @@ class _FloorScreenState extends State<_FloorScreen> {
               'Fictional demo floor plans',
               style: TextStyle(color: _ink, fontSize: 16),
             ),
-            SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: [
-                for (final map in _maps.entries)
-                  ButtonSegment(value: map.key, label: Text(map.value)),
-              ],
-              selected: {widget.mapId},
-              onSelectionChanged: (selection) =>
-                  widget.onMapChanged(selection.single),
+            SingleChildScrollView(
+              key: const PageStorageKey('map-selector'),
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<BundledMap>(
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                segments: [
+                  for (final map in widget.maps)
+                    ButtonSegment(value: map, label: Text(map.name)),
+                ],
+                selected: {widget.current},
+                onSelectionChanged: (selection) =>
+                    widget.onMapChanged(selection.single),
+              ),
             ),
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),

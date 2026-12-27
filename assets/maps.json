@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "maps": [
+    {
+      "id": "demo",
+      "name": "Small Demo",
+      "svg": "assets/demo.svg",
+      "labels": "assets/demo.json",
+      "graph": "assets/demo_graph.json"
+    },
+    {
+      "id": "demo-large",
+      "name": "Large Demo",
+      "svg": "assets/demo-large.svg",
+      "labels": "assets/demo-large.json",
+      "graph": "assets/demo-large_graph.json"
+    },
+    {
+      "id": "demo-clinic",
+      "name": "Clinic Demo",
+      "svg": "assets/demo-clinic.svg",
+      "labels": "assets/demo-clinic.json",
+      "graph": "assets/demo-clinic_graph.json"
+    }
+  ]
+}

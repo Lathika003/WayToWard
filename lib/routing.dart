@@ -15,35 +15,55 @@ class RoutingGraph {
   bool containsNode(String nodeId) => _points.containsKey(nodeId);
 
   factory RoutingGraph.fromJson(String source) {
-    final data = jsonDecode(source) as Map<String, dynamic>;
-    final nodes = data['nodes'] as Map<String, dynamic>;
+    final data = jsonDecode(source);
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid graph');
+    }
+    return RoutingGraph.fromData(data);
+  }
+
+  factory RoutingGraph.fromData(Map<String, dynamic> data) {
+    final nodes = data['nodes'];
+    final edges = data['edges'];
+    if (nodes is! Map<String, dynamic> || edges is! List) {
+      throw const FormatException('Expected nodes and edges');
+    }
     final points = <String, Point<double>>{};
+    final validId = RegExp(r'^[A-Za-z0-9_-]+$');
     for (final entry in nodes.entries) {
-      final coords = entry.value as List;
-      points[entry.key] = Point(
-        (coords[0] as num).toDouble(),
-        (coords[1] as num).toDouble(),
-      );
+      if (entry.value case [
+        num x,
+        num y,
+      ] when x.isFinite && y.isFinite && validId.hasMatch(entry.key)) {
+        points[entry.key] = Point(x.toDouble(), y.toDouble());
+      } else {
+        throw FormatException('Invalid node: ${entry.key}');
+      }
     }
     final neighbors = {for (final id in points.keys) id: <String>{}};
-    for (final edge in data['edges'] as List) {
-      final a = edge[0] as String;
-      final b = edge[1] as String;
-      if (!points.containsKey(a) || !points.containsKey(b)) {
-        throw FormatException('Unknown node in edge $a — $b');
+    for (final edge in edges) {
+      if (edge case [String a, String b]
+          when a != b &&
+              points.containsKey(a) &&
+              points.containsKey(b) &&
+              !neighbors[a]!.contains(b)) {
+        neighbors[a]!.add(b);
+        neighbors[b]!.add(a);
+      } else {
+        throw FormatException('Invalid or duplicate edge: $edge');
       }
-      neighbors[a]!.add(b);
-      neighbors[b]!.add(a);
     }
-    final destinations = Map<String, String>.from(data['destinations'] ?? {});
-    if (!destinations.keys.every(points.containsKey)) {
-      throw const FormatException('Unknown destination node');
+    final destinations = data['destinations'] ?? <String, String>{};
+    if (destinations is! Map<String, dynamic> ||
+        !destinations.keys.every(points.containsKey) ||
+        !destinations.values.every((v) => v is String && v.trim().isNotEmpty)) {
+      throw const FormatException('Invalid destination');
     }
     return RoutingGraph._(
       points,
       neighbors,
       data['mapId'] as String?,
-      Map.unmodifiable(destinations),
+      Map<String, String>.unmodifiable(destinations),
     );
   }
 
